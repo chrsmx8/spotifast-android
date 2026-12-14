@@ -39,11 +39,11 @@ on a manual run of the **Android APK** workflow. Download it from the run's
 **Artifacts** section and install it on your phone (allow installs from your
 browser or file manager when Android asks).
 
-To build locally you need JDK 17, the Android SDK (API 35) and Gradle 8.10:
+To build locally you need JDK 17 and the Android SDK (API 35):
 
 ```sh
 cd android
-gradle assembleDebug
+./gradlew assembleDebug
 ```
 
 The APK appears in `app/build/outputs/apk/debug/`.
