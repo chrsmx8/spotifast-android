@@ -183,12 +183,13 @@ class SpotifyApi(private val store: Store) {
         // A personal Spotify app gets at most ten results of each kind.
         val o = getJson(
             "/search",
-            listOf("q" to query, "type" to "track,album,playlist", "limit" to "10"),
+            listOf("q" to query, "type" to "track,album,playlist,artist", "limit" to "10"),
         )
         return SearchResults(
             tracks = o.obj("tracks")?.arr("items")?.objects().orEmpty().mapNotNull { parseTrack(it) },
             albums = o.obj("albums")?.arr("items")?.objects().orEmpty().mapNotNull { parseAlbum(it) },
             playlists = o.obj("playlists")?.arr("items")?.objects().orEmpty().mapNotNull { parsePlaylist(it) },
+            artists = o.obj("artists")?.arr("items")?.objects().orEmpty().mapNotNull { parseArtist(it) },
         )
     }
 
@@ -243,5 +244,83 @@ class SpotifyApi(private val store: Store) {
             .put("device_ids", JSONArray(listOf(deviceId)))
             .put("play", true)
         call("PUT", "/me/player", json = body)
+    }
+
+    // ---- more of the library ---------------------------------------------------
+
+    /** The signed-in account's id, used to tell which playlists can be edited. */
+    suspend fun myId(): String = getJson("/me").str("id") ?: ""
+
+    /** The last songs played, newest first, with repeats left out. */
+    suspend fun recentlyPlayed(): List<Track> {
+        val o = getJson("/me/player/recently-played", listOf("limit" to "50"))
+        val seen = HashSet<String>()
+        return o.arr("items")?.objects().orEmpty()
+            .mapNotNull { entry -> entry.obj("track")?.let { parseTrack(it) } }
+            .filter { seen.add(it.uri) }
+    }
+
+    suspend fun savedAlbums(offset: Int): Page<Album> =
+        page(getJson("/me/albums", listOf("limit" to "50", "offset" to offset.toString()))) { entry ->
+            entry.obj("album")?.let { parseAlbum(it) }
+        }
+
+    suspend fun followedArtists(after: String?): CursorPage<Artist> {
+        val query = mutableListOf("type" to "artist", "limit" to "50")
+        if (after != null) query.add("after" to after)
+        val artists = getJson("/me/following", query).obj("artists")
+        val items = artists?.arr("items")?.objects().orEmpty().mapNotNull { parseArtist(it) }
+        val next = artists?.obj("cursors")?.str("after")
+        return CursorPage(items, if (items.isEmpty()) null else next)
+    }
+
+    suspend fun artist(id: String): Artist? = parseArtist(getJson("/artists/$id"))
+
+    suspend fun artistTopTracks(id: String): List<Track> =
+        getJson("/artists/$id/top-tracks").arr("tracks")?.objects().orEmpty().mapNotNull { parseTrack(it) }
+
+    /** Albums and singles. Spotify allows ten per page to a personal app. */
+    suspend fun artistAlbums(id: String, offset: Int): Page<Album> =
+        page(
+            getJson(
+                "/artists/$id/albums",
+                listOf("include_groups" to "album,single", "limit" to "10", "offset" to offset.toString()),
+            ),
+        ) { parseAlbum(it) }
+
+    /** Which of these songs are in Liked Songs, in the same order. */
+    suspend fun contains(uris: List<String>): List<Boolean> {
+        if (uris.isEmpty()) return emptyList()
+        val array = JSONArray(call("GET", "/me/library/contains", listOf("uris" to uris.joinToString(","))).body)
+        return (0 until array.length()).map { array.optBoolean(it, false) }
+    }
+
+    suspend fun save(uri: String) {
+        call("PUT", "/me/library", listOf("uris" to uri))
+    }
+
+    suspend fun unsave(uri: String) {
+        call("DELETE", "/me/library", listOf("uris" to uri))
+    }
+
+    suspend fun addToPlaylist(playlistId: String, uri: String) {
+        call("POST", "/playlists/$playlistId/items", json = JSONObject().put("uris", JSONArray(listOf(uri))))
+    }
+
+    // ---- more of the player ----------------------------------------------------
+
+    suspend fun queue(): QueueState = parseQueue(getJson("/me/player/queue"))
+
+    suspend fun addToQueue(uri: String, deviceId: String?) {
+        call("POST", "/me/player/queue", deviceQuery(deviceId) + ("uri" to uri))
+    }
+
+    /** [state] is off, context or track. */
+    suspend fun repeat(state: String, deviceId: String?) {
+        call("PUT", "/me/player/repeat", deviceQuery(deviceId) + ("state" to state))
+    }
+
+    suspend fun volume(percent: Int, deviceId: String?) {
+        call("PUT", "/me/player/volume", deviceQuery(deviceId) + ("volume_percent" to percent.coerceIn(0, 100).toString()))
     }
 }

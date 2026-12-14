@@ -58,3 +58,12 @@ The APK appears in `app/build/outputs/apk/debug/`.
 | `AppViewModel.kt` | App state and actions |
 | `Ui.kt` | All screens (Jetpack Compose) |
 | `MainActivity.kt` | Entry point and the sign-in redirect |
+
+## What it does now
+
+- Spotify-inspired dark look: Home (shortcuts, recently played, your playlists), Search, Your Library.
+- Library filters for playlists, albums and followed artists, plus Liked Songs.
+- Artist pages with popular songs and albums; song menus (like, queue, add to playlist, go to artist/album).
+- Now Playing with seek, shuffle, repeat, volume, queue view and device picker.
+- Playback is remote control only (Premium). Lyrics, radio, "Made for you", offline and on-phone audio are not available through the Web API.
+- Scopes changed: sign in again after updating.

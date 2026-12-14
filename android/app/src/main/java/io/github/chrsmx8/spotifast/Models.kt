@@ -10,6 +10,14 @@ data class Playlist(
     val imageUrl: String?,
     val owner: String,
     val total: Int,
+    val ownerId: String = "",
+    val collaborative: Boolean = false,
+)
+
+data class Artist(
+    val id: String,
+    val name: String,
+    val imageUrl: String?,
 )
 
 data class Album(
@@ -28,6 +36,8 @@ data class Track(
     val imageUrl: String?,
     val durationMs: Long,
     val playable: Boolean,
+    val artistId: String? = null,
+    val albumId: String? = null,
 )
 
 data class Device(
@@ -45,6 +55,7 @@ data class Player(
     val shuffle: Boolean,
     val device: Device?,
     val fetchedAtMs: Long,
+    val repeat: String = "off",
 ) {
     /** Where the song is now: Spotify's last answer plus the time since. */
     fun progressNow(now: Long): Long {
@@ -62,10 +73,17 @@ data class SearchResults(
     val tracks: List<Track>,
     val albums: List<Album>,
     val playlists: List<Playlist>,
+    val artists: List<Artist> = emptyList(),
 ) {
     val isEmpty: Boolean
-        get() = tracks.isEmpty() && albums.isEmpty() && playlists.isEmpty()
+        get() = tracks.isEmpty() && albums.isEmpty() && playlists.isEmpty() && artists.isEmpty()
 }
+
+/** What plays now and what comes next, as Spotify reports its queue. */
+data class QueueState(val current: Track?, val upcoming: List<Track>)
+
+/** A page of a list that Spotify walks with a cursor instead of an offset. */
+data class CursorPage<T>(val items: List<T>, val after: String?)
 
 // ---- JSON helpers ----------------------------------------------------------
 // org.json turns a JSON null into the text "null" with optString, so nulls
@@ -104,7 +122,14 @@ internal fun parsePlaylist(o: JSONObject): Playlist? {
         imageUrl = pickImage(o.arr("images")),
         owner = owner?.str("display_name") ?: owner?.str("id") ?: "",
         total = total,
+        ownerId = owner?.str("id") ?: "",
+        collaborative = o.optBoolean("collaborative", false),
     )
+}
+
+internal fun parseArtist(o: JSONObject): Artist? {
+    val id = o.str("id") ?: return null
+    return Artist(id = id, name = o.str("name") ?: "Unknown", imageUrl = pickImage(o.arr("images")))
 }
 
 internal fun parseAlbum(o: JSONObject): Album? {
@@ -142,6 +167,8 @@ internal fun parseTrack(
         imageUrl = pickImage(album?.arr("images") ?: o.arr("images")) ?: fallbackImage,
         durationMs = o.optLong("duration_ms", 0L),
         playable = !isLocal && o.optBoolean("is_playable", true),
+        artistId = o.arr("artists")?.objects()?.firstOrNull()?.str("id"),
+        albumId = album?.str("id"),
     )
 }
 
@@ -162,4 +189,11 @@ internal fun parsePlayer(o: JSONObject, now: Long): Player =
         shuffle = o.optBoolean("shuffle_state", false),
         device = o.obj("device")?.let { parseDevice(it) },
         fetchedAtMs = now,
+        repeat = o.str("repeat_state") ?: "off",
+    )
+
+internal fun parseQueue(o: JSONObject): QueueState =
+    QueueState(
+        current = o.obj("currently_playing")?.let { parseTrack(it) },
+        upcoming = o.arr("queue")?.objects().orEmpty().mapNotNull { parseTrack(it) },
     )

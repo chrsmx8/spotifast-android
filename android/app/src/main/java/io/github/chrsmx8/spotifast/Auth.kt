@@ -15,11 +15,19 @@ import java.security.SecureRandom
 object Auth {
     const val REDIRECT_URI = "spotifast://login"
 
+    /** Raise this when SCOPES changes: older sign-ins lack the new scopes and must sign in again. */
+    const val SCOPE_VERSION = 2
+
     // Only what browsing and remote control need.
     private val SCOPES = listOf(
         "playlist-read-private",
         "playlist-read-collaborative",
         "user-library-read",
+        "user-library-modify",
+        "user-follow-read",
+        "user-read-recently-played",
+        "playlist-modify-private",
+        "playlist-modify-public",
         "user-read-private",
         "user-read-playback-state",
         "user-modify-playback-state",

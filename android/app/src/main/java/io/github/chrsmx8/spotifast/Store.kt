@@ -47,6 +47,12 @@ class Store(context: Context) {
             write("pending_state", value)
         }
 
+    var scopeVersion: Int
+        get() = prefs.getInt("scope_version", 0)
+        set(value) {
+            prefs.edit().putInt("scope_version", value).apply()
+        }
+
     var expiresAtMs: Long
         get() = prefs.getLong("expires_at", 0L)
         set(value) {
